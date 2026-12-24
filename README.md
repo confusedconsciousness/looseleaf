@@ -11,6 +11,11 @@ Drag sessions in the sidebar to reorder them (or focus one and press Alt+↑/↓
 on the server, so every device shows the same list. The search box above the list filters sessions
 by name; Enter opens the first match, Esc clears it.
 
+Format part of a text: while editing it, select some words (or just click inside one) and press
+⌘/Ctrl+B, I or U, or use the small toolbar for size and colour. Excalidraw's own colour and size
+controls also apply to just the selected part. With a text or shape selected but not being edited,
+the same shortcuts format all of its text.
+
 Pick a theme from the palette button at the foot of the sidebar or from the editor's menu: Graphite,
 Midnight or Ember (dark), Paper, Mist or Sepia (light). Each is remembered per device, and the
 editor's light/dark shortcut (Alt+Shift+D) swaps between paired themes. A theme is one block of
@@ -60,7 +65,8 @@ Changing `PASSWORD` signs every device out. Ten wrong passwords lock sign-in for
 |---|---|
 | `index.html` | Shell and styles: the sessions sidebar, the sign-in form, and the import map that loads Excalidraw and React from esm.sh. |
 | `app.js` | Client: sessions list, saving, folding in changes from other devices, sign-in. |
-| `server.js` | Static files, sign-in, the sessions API, the event stream, storage (Postgres or SQLite). Node built-ins plus `pg`. |
+| `rich.js` | Rich text: how formatting is stored, measured, wrapped, drawn and edited. Stands in for `@excalidraw/common` in the import map. |
+| `server.js` | Static files, sign-in, the sessions API, the event stream, storage (Postgres or SQLite). Also serves `@excalidraw/element` with the few edits rich text needs (`PATCHES`). Node built-ins plus `pg`. |
 | `server.test.js` | `npm test`. Set `DATABASE_URL` to run the same checks against Postgres. |
 | `neon.ts` | Neon's project config, used by the `neon` CLI. The server doesn't read it. |
 
@@ -105,4 +111,6 @@ Search the code for `ponytail:` to find each one and its upgrade path.
   fit; the banner then says the work exists only in that tab.
 - Unsent work reaches other devices only once the device that made it is online with Looseleaf
   open.
-- The editor is a pinned canary build of Excalidraw, not a stable release.
+- The editor is a pinned canary build of Excalidraw, not a stable release. Rich text patches one of
+  its packages, so upgrade the version in `index.html` and `package.json` together and run `npm test`.
+- Formatted text opened on excalidraw.com shows as plain text; its formatting is kept in the file.
