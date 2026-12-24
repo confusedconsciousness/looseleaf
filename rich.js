@@ -354,6 +354,7 @@ export function richEditor({ getApi, E, CaptureUpdateAction, host, bar }) {
     function tools() {
       const el = find();
       if (!el) return;
+      bar.hidden = sel.a === sel.b; // only in the way while just writing
       const now = shown();
       const dark = getApi().getAppState().theme === 'dark';
       for (const b of bar.querySelectorAll('button')) {
@@ -465,7 +466,6 @@ export function richEditor({ getApi, E, CaptureUpdateAction, host, bar }) {
       text = ta.value;
       st = stylesOf(el, text);
       ta.after(div);
-      bar.hidden = false;
       place();
       render();
     }
