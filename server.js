@@ -4,12 +4,42 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 
 const PORT = +process.env.PORT || 4322;
 const HOST = process.env.HOST || '127.0.0.1';
 const PASSWORD = process.env.PASSWORD || '';
 const MAX_BODY = 25 * 1024 * 1024;
-const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'] };
+const STATIC = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/rich.js': ['rich.js', 'text/javascript'] };
+
+/* ---------- rich text in the editor ---------- */
+
+// Excalidraw gives a text one style and has no setting for more. All of its text measuring,
+// wrapping and drawing is in one of its packages, @excalidraw/element, so the page loads that one
+// from here (the rest comes from esm.sh) with these edits, which ask rich.js first. Each edit must
+// match exactly once, so an upgrade that moves the code fails the tests and the start of the
+// server, not someone's drawing.
+// ponytail: tied to the exact version in package.json, which must equal the one in index.html.
+// Drop this when Excalidraw supports rich text itself.
+const PATCHES = [
+  ['define_import_meta_env_default = { DEV: true }', 'define_import_meta_env_default = { PROD: true }'],
+  ['var measureText = (text, font, lineHeight, env) => {', '$&\n  const rich = richSize(text, font, lineHeight);\n  if (rich) return rich;'],
+  ['var getLineWidth = (text, font, env) => {', '$&\n  const rich = richWidth(text, font);\n  if (rich !== undefined) return rich;'],
+  ['  const lines = [];\n  let offset = 0;\n  for (const originalLine of text.split("\\n")) {', '  const rich = richWrap(text, font, maxWidth, parseTokens);\n  if (rich) return rich;\n$&'],
+  ['const font = getFontString2({ fontFamily, fontSize });\n    const text = wrapText(', 'const font = getFontString2({ fontFamily, fontSize, customData: textElement.customData });\n    const text = wrapText('],
+  ['if (isTextElement(element)) {\n        const rtl = isRTL(element.text);', 'if (isTextElement(element)) {\n        if (richDraw(context, element, renderConfig.theme === THEME.DARK)) break;\n        const rtl = isRTL(element.text);'],
+  ['//# sourceMappingURL=index.js.map', ''],
+];
+function patchedElement() {
+  let src = fs.readFileSync(path.join(__dirname, 'node_modules/@excalidraw/element/dist/dev/index.js'), 'utf8');
+  for (const [from, to] of PATCHES) {
+    if (src.split(from).length !== 2) throw new Error('@excalidraw/element has changed; this rich text patch no longer fits: ' + from);
+    src = src.replace(from, to);
+  }
+  return "import { richDraw, richSize, richWidth, richWrap } from '@excalidraw/common';\n" + src;
+}
+const element = zlib.gzipSync(patchedElement()); // about 900 KB, so sent compressed and revalidated by etag
+const elementTag = '"' + crypto.createHash('sha256').update(element).digest('base64url') + '"';
 
 /* ---------- storage ---------- */
 
@@ -141,6 +171,11 @@ async function handle(req, res) {
     res.writeHead(200, { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'no-store' });
     return fs.createReadStream(path.join(__dirname, file[0])).pipe(res);
   }
+  if (req.method === 'GET' && url.pathname === '/element.js') {
+    const headers = { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', etag: elementTag };
+    if (req.headers['if-none-match']?.includes(elementTag)) return res.writeHead(304, headers).end();
+    return res.writeHead(200, { ...headers, 'content-encoding': 'gzip' }).end(element); // every browser that runs the editor takes gzip
+  }
   if (url.pathname === '/api/login' && req.method === 'POST') {
     const body = await readJson(req);
     fails = fails.filter((t) => t > now - 15 * 60 * 1000);
@@ -243,4 +278,4 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => console.log(`Looseleaf on http://${HOST}:${PORT} (${process.env.DATABASE_URL ? 'Postgres' : 'SQLite'}${PASSWORD ? ', sign-in on' : ''})`));
 }
 
-module.exports = { merge, validate, server };
+module.exports = { merge, validate, patchedElement, server };

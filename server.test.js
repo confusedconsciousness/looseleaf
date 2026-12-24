@@ -4,7 +4,7 @@ if (!process.env.DATABASE_URL) process.env.DB = ':memory:';
 process.env.PASSWORD = 'correct horse battery';
 const test = require('node:test');
 const assert = require('node:assert');
-const { merge, validate, server } = require('./server.js');
+const { merge, validate, patchedElement, server } = require('./server.js');
 
 const el = (id, version, extra = {}) => ({ id, version, versionNonce: 1, index: id, ...extra });
 
@@ -25,6 +25,36 @@ test('validate rejects junk', () => {
   assert.equal(validate({ name: 'ok', elements: [el('a', 1)], files: {} }), null);
 });
 
+test('rich text: the patched editor package matches the version the page loads', () => {
+  assert.match(patchedElement(), /richDraw\(context, element/); // throws if an edit no longer fits
+  const pages = require('node:fs').readFileSync(__dirname + '/index.html', 'utf8').match(/@excalidraw\/[\w-]+@[\w.-]+/g);
+  const want = require('./package.json').dependencies['@excalidraw/element'];
+  assert.deepEqual([...new Set(pages.map((s) => s.split('@')[2]))], [want]);
+});
+
+test('rich text: styles follow the text through wrapping and edits, and sizes count', async () => {
+  const R = await import('./rich.js');
+  // Every character is 10 wide per 20px of font size, 1 wider in bold.
+  R.richMeasureWith((font, t) => t.length * (parseFloat(/([\d.]+)px/.exec(font)[1]) / 2 + (font.includes('bold') ? 1 : 0)));
+  const rich = { base: '#000', runs: [{ t: 'one ' }, { t: 'two', b: 1 }, { t: ' three', s: 2 }] };
+  const bold = (st) => st.map((s) => (s.b ? 'b' : '.')).join('');
+  assert.equal(bold(R.richStyles(rich, 'one two three')), '....bbb......');
+  assert.equal(bold(R.richStyles(rich, 'one\ntwo\nthree')), '....bbbb.....'); // wrapped: spaces became newlines
+  assert.equal(bold(R.richStyles(rich, 'one twXo three')), '....bbbb......'); // edited by a client without rich text
+  const { text, st } = R.richExplode(rich);
+  assert.equal(bold(R.richRestyle(text, st, 'one 2 three')), '....b......'); // replacing a word keeps its style
+  assert.deepEqual(R.richRuns(text, st), [{ t: 'one ' }, { t: 'two', b: 1 }, { t: ' three', s: 2 }]);
+
+  const el = { fontSize: 20, fontFamily: 5, customData: { rich } };
+  const font = R.getFontString(el);
+  assert.deepEqual(R.richSize(text, font, 1.25), { width: 40 + 33 + 120, height: 50 }); // as tall as its largest text
+  const split = (line) => line.split(/(?<=\s)|(?=\s)/);
+  assert.deepEqual(R.richWrap(text, font, 100, split).map((l) => l.text), ['one two', 'three']);
+  assert.deepEqual(R.richWrap(text, font, 50, split).map((l) => l.text), ['one', 'two', 'th', 're', 'e']);
+  assert.deepEqual(R.richSize('one two\nthree', font, 1.25), { width: 100, height: 75 });
+  assert.equal(R.richSize(text, R.getFontString({ fontSize: 20, fontFamily: 5 }), 1.25), undefined); // plain text: Excalidraw's own path
+});
+
 test('sign-in guards the API, and two devices saving the same session both keep their work', async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -35,6 +65,9 @@ test('sign-in guards the API, and two devices saving the same session both keep 
   const json = (...a) => req(...a).then((r) => r.json());
   try {
     assert.equal((await req('GET', origin + '/')).status, 200); // the page itself is public
+    const editor = await req('GET', origin + '/element.js');
+    assert.match(await editor.text(), /^import \{ richDraw/); // compressed on the way
+    assert.equal((await req('GET', origin + '/element.js', null, { 'if-none-match': editor.headers.get('etag') })).status, 304);
     assert.equal((await req('GET', base)).status, 401);
     assert.equal((await req('GET', base, null, { cookie: 'looseleaf=99999999999999.forged' })).status, 401);
     assert.equal((await req('POST', origin + '/api/login', { password: 'nope' })).status, 403);

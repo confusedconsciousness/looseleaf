@@ -3,6 +3,8 @@
 import { createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Excalidraw, MainMenu, reconcileElements, CaptureUpdateAction } from '@excalidraw/excalidraw';
+import * as E from '@excalidraw/element';
+import { richEditor } from '@excalidraw/common'; // rich.js, by way of the import map
 
 const $ = (id) => document.getElementById(id);
 const client = Math.random().toString(36).slice(2); // tags our writes so the event stream can skip them
@@ -658,6 +660,7 @@ prefs = saved('prefs');
 const land = location.hash.slice(1) || store('last');
 if (/^[\w-]+$/.test(land || '')) recovered.then(() => load(land)).catch(() => {});
 try { library = JSON.parse(store('library')) || []; } catch {}
+richEditor({ getApi: () => api, E, CaptureUpdateAction, host: $('canvas'), bar: $('fmt') });
 takeLibrary();
 setLook({ dark: 'graphite', light: 'paper' }[store('theme')] || store('theme') || 'graphite'); // older versions stored the mode
 if (narrow()) document.body.classList.add('shut');
