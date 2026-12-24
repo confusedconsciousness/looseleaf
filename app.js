@@ -220,9 +220,12 @@ async function flush() {
       const elements = unsent(d);
       const files = newFiles(d);
       if (!elements.length && !Object.keys(files).length) continue;
+      // Noted before sending: the editor changes elements in place, so by the time the server
+      // answers, an element moved meanwhile has a newer version, which the server never got.
+      const sent = elements.map((e) => [e.id, e.version]);
       try {
         const res = await call('PUT', '/api/sessions/' + id, { elements, files });
-        for (const e of elements) d.acked.set(e.id, e.version);
+        for (const [k, v] of sent) d.acked.set(k, v);
         for (const k in files) d.sentFiles.add(k);
         d.updated = res.updated;
       } catch (e) {
