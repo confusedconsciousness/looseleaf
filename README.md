@@ -12,9 +12,9 @@ on the server, so every device shows the same list. The search box above the lis
 by name; Enter opens the first match, Esc clears it.
 
 Format part of a text: while editing it, select some words (or just click inside one) and press
-⌘/Ctrl+B, I or U, or use the small toolbar for size and colour. Excalidraw's own colour and size
-controls also apply to just the selected part. With a text or shape selected but not being edited,
-the same shortcuts format all of its text.
+⌘/Ctrl+B, I or U. Selecting words also brings up a small toolbar for size and colour, and
+Excalidraw's own colour and size controls then apply to just the selected part. With a text or
+shape selected but not being edited, the same shortcuts format all of its text.
 
 Pick a theme from the palette button at the foot of the sidebar or from the editor's menu: Graphite,
 Midnight or Ember (dark), Paper, Mist or Sepia (light). Each is remembered per device, and the
