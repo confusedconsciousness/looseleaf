@@ -162,6 +162,13 @@ export function richWrap(text, font, maxWidth, split) {
 
 /* ---------- drawing ---------- */
 
+// Excalidraw's fonts have no bold, and the one browsers make up is barely heavier than plain text.
+// So bold also gets an outline in its own colour, this wide relative to the text's size. It doesn't
+// change how wide the text is.
+// ponytail: one width for every font, so Helvetica (a real bold) and Lilita One (heavy already) come
+// out very dark. In exports, see-through bold is a little darker and SVG underlines it thicker.
+const BOLD = 0.04;
+
 // Every line of a rich element: its baseline, and where each run on it starts.
 // ponytail: runs are placed whole, right to left when the text starts that way. A line mixing
 // both directions inside differently styled runs would need the full Unicode bidi algorithm.
@@ -197,6 +204,12 @@ export function richDraw(c, el, dark) {
       c.font = r.font;
       c.fillStyle = applyDarkModeFilter(r.c, dark);
       c.fillText(r.t, r.x, y);
+      if (r.b) {
+        c.strokeStyle = c.fillStyle;
+        c.lineWidth = r.px * BOLD;
+        c.lineJoin = 'round';
+        c.strokeText(r.t, r.x, y);
+      }
       if (r.u) c.fillRect(r.x, y + r.px * 0.12, r.w, Math.max(1, r.px * 0.06));
     }
   }
@@ -226,8 +239,12 @@ if (globalThis.SVGTextElement) {
       const span = document.createElementNS(this.namespaceURI, 'tspan');
       span.textContent = r.t;
       span.setAttribute('font-size', r.px + 'px');
-      span.setAttribute('fill', applyDarkModeFilter(r.c, dark));
-      if (r.b) span.setAttribute('font-weight', 'bold');
+      const fill = applyDarkModeFilter(r.c, dark);
+      span.setAttribute('fill', fill);
+      if (r.b) {
+        const bold = { 'font-weight': 'bold', stroke: fill, 'stroke-width': r.px * BOLD, 'stroke-linejoin': 'round' };
+        for (const k in bold) span.setAttribute(k, bold[k]);
+      }
       if (r.i) span.setAttribute('font-style', 'italic');
       if (r.u) span.setAttribute('text-decoration', 'underline');
       return span;
@@ -319,7 +336,7 @@ export function richEditor({ getApi, E, CaptureUpdateAction, host, bar }) {
         const span = document.createElement('span');
         span.textContent = r.t;
         Object.assign(span.style, {
-          fontWeight: r.b ? 'bold' : '', fontStyle: r.i ? 'italic' : '', textDecoration: r.u ? 'underline' : '',
+          fontWeight: r.b ? 'bold' : '', webkitTextStroke: r.b ? BOLD + 'em' : '', fontStyle: r.i ? 'italic' : '', textDecoration: r.u ? 'underline' : '',
           color: r.c ? applyDarkModeFilter(r.c, dark) : '', fontSize: r.s ? r.s + 'em' : '',
         });
         return span;
